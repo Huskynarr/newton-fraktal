@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newton-Fraktal</title>
+<style>
+  :root {
+    --blau: #344A9A; --blau-hell: #e9ecf6; --text: #1c1f26; --schwach: #4b5563; --grund: #f6f7fb;
+    --kachel: #ffffff; --rahmen: #dfe3ee; --schatten: 0 1px 3px rgba(0, 0, 40, .08);
+    --gut: #1b7a3a; --schlecht: #b42318; --leer: #eef0f6;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blau: #9fb2ff; --blau-hell: #232a45; --text: #e8eaf0; --schwach: #b4bac8; --grund: #12141a;
+      --kachel: #1b1e27; --rahmen: #2d313b; --schatten: none; --gut: #6fd08c; --schlecht: #ff8a80; --leer: #20232d;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--grund); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 10px 12px 32px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .unter { margin: 0 0 8px; color: var(--schwach); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .flaeche { background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; box-shadow: var(--schatten); padding: 10px; }
+  canvas#ebene { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 8px; touch-action: none; cursor: crosshair; background: var(--leer); }
+  .zeile { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  button, select { font: inherit; font-size: 14px; }
+  .knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 11px; border-radius: 8px;
+    border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); font-weight: 600; cursor: pointer; }
+  .knopf:hover { border-color: var(--blau); }
+  .knopf[aria-pressed="true"] { background: var(--blau); border-color: var(--blau); color: var(--kachel); }
+  .knopf.haupt { background: var(--blau); color: var(--kachel); border-color: var(--blau); }
+  .knopf:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
+  select { min-height: 36px; border-radius: 8px; border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); padding: 4px 8px; max-width: 100%; }
+  .modus { display: flex; gap: 6px; margin-bottom: 8px; }
+  .modus .knopf { flex: 1; justify-content: center; }
+  .aufgabe { background: var(--blau-hell); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+  .meldung { min-height: 1.5em; font-weight: 600; margin: 6px 0; }
+  .meldung.gut { color: var(--gut); } .meldung.schlecht { color: var(--schlecht); }
+  .tipps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tipps .knopf { flex: 1 1 40%; justify-content: center; }
+  .punkt { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0006; }
+  .stand { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; font-size: 14px; margin: 6px 0; }
+  .klein { font-size: 13px; color: var(--schwach); }
+  .pfad { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; max-height: 170px; overflow: auto; background: var(--leer); border-radius: 6px; padding: 6px 8px; margin-top: 6px; }
+  .pfad:empty { display: none; }
+  .formelzeile { font-size: 14px; font-variant-numeric: tabular-nums; margin: 4px 0; }
+  details { margin-top: 14px; background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 700; color: var(--blau); }
+  .formel { font-family: "Cambria Math", "STIX Two Math", serif; background: var(--blau-hell); padding: 6px 10px; border-radius: 6px; display: inline-block; margin: 4px 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="titel">Newton-Fraktal</h1>
+  <p class="unter" data-t="unter"></p>
+  <div class="layout">
+    <div class="flaeche">
+      <canvas id="ebene" tabindex="0" role="application" aria-describedby="hilfe"></canvas>
+      <p id="hilfe" class="klein"></p>
+      <div class="zeile" id="ansicht">
+        <button class="knopf" type="button" id="zoomrein" aria-label="">＋</button>
+        <button class="knopf" type="button" id="zoomraus" aria-label="">－</button>
+        <button class="knopf" type="button" id="zoomreset"></button>
+        <span class="klein" id="fortschritt" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div class="flaeche">
+      <div class="modus" role="group" id="modusgruppe">
+        <button class="knopf" type="button" id="m-spiel" aria-pressed="true"></button>
+        <button class="knopf" type="button" id="m-frei" aria-pressed="false"></button>
+      </div>
+      <div id="spielteil">
+        <label class="klein" for="level" data-t="levelWahl"></label>
+        <select id="level"></select>
+        <div class="aufgabe" id="aufgabe"></div>
+        <div class="stand"><span id="runde"></span><span id="punkte"></span></div>
+        <div class="tipps" id="tipps" role="group"></div>
+        <div class="meldung" id="meldung" aria-live="polite"></div>
+        <button class="knopf haupt" type="button" id="weiter"></button>
+      </div>
+      <div id="freiteil" hidden>
+        <label class="klein" for="polynom" data-t="polynomWahl"></label>
+        <select id="polynom"></select>
+        <div class="formelzeile" id="formel"></div>
+        <p class="klein" data-t="freiHilfe"></p>
+        <div class="meldung" id="freimeldung" aria-live="polite"></div>
+      </div>
+      <div class="pfad" id="pfad" aria-label=""></div>
+    </div>
+  </div>
+  <details>
+    <summary data-t="mathe"></summary>
+    <div id="mathe-text"></div>
+  </details>
+</main>
+<script>
+"use strict";
+const TEXTE = {
+  de: {
+    titel: "Newton-Fraktal",
+    unter: "Das Newton-Verfahren sucht Nullstellen – aber welche es findet, hängt auf fraktale Weise vom Startwert ab.",
+    hilfeSpiel: "Sage voraus, zu welcher Nullstelle das Newton-Verfahren vom markierten Startwert ✕ aus läuft. Tasten 1–5 wählen, 0 = keine Konvergenz, Enter = nächste Runde.",
+    hilfeFrei: "Klicken/Tippen: Startwert wählen und Iterationspfad sehen. Weiße Nullstellen ziehen. Tastatur: 1–5 wählt eine Nullstelle, Pfeiltasten verschieben sie, +/− zoomt.",
+    zoomrein: "Hineinzoomen", zoomraus: "Herauszoomen", zoomreset: "⟲ Ansicht",
+    spiel: "🎯 Vorhersage", frei: "🔍 Erkunden",
+    levelWahl: "Level", polynomWahl: "Polynom",
+    freiHilfe: "Die Farbe zeigt, zu welcher Nullstelle ein Startwert konvergiert; je heller, desto schneller. Schwarz: keine Konvergenz.",
+    level: [
+      { name: "1 · z³ − 1 (Fraktal blass sichtbar)", text: "Das Fraktal ist schwach zu sehen. Wohin läuft der Startwert?" },
+      { name: "2 · z³ − 1 (verdeckt)", text: "Jetzt ohne Fraktal. Achtung: Nicht immer gewinnt die nächstgelegene Nullstelle!" },
+      { name: "3 · z⁴ − 1 (verdeckt)", text: "Vier Nullstellen: 1, i, −1, −i." },
+      { name: "4 · z³ − 2z + 2 (verdeckt)", text: "Bei diesem Polynom gibt es Startwerte, die in einem Zyklus 0 → 1 → 0 hängen bleiben. Dann ist „keine Konvergenz“ richtig." },
+      { name: "5 · Zufällige Nullstellen", text: "Jede Runde ein neues Polynom mit zufälligen Nullstellen." }
+    ],
+    polynome: ["z³ − 1", "z⁴ − 1", "z⁵ − 1", "z³ − 2z + 2", "z³ − z (Nullstellen −1, 0, 1)", "4 eigene Nullstellen"],
+    nullstelle: (k) => `Nullstelle ${k}`, keine: "keine Konvergenz",
+    runde: (a, b) => `Runde ${a} / ${b}`, punkte: (p, b) => `Punkte: ${p}` + (b ? ` · Rekord ${b}` : ""),
+    weiter: "Nächste Runde ▸", neu: "Neues Spiel ▸",
+    richtig: (n, p) => `✔ Richtig! Konvergenz nach ${n} Schritten. +${p} Punkte`,
+    richtigKeine: (p) => `✔ Richtig! Der Startwert konvergiert nicht. +${p} Punkte`,
+    falsch: (n) => `✘ Leider nein – das Verfahren landet bei Nullstelle ${n}.`,
+    falschKeine: "✘ Leider nein – hier gibt es keine Konvergenz (Zyklus oder Divergenz).",
+    bonus: " (inkl. Bonus: nicht die nächste Nullstelle!)",
+    ende: (p, m) => `Spiel vorbei: ${p} von ${m} möglichen Punkten.`,
+    rekord: " 🏆 Neuer Rekord!",
+    schritt: "Schritt", konvergiert: (k, n) => `→ konvergiert gegen Nullstelle ${k} nach ${n} Schritten`, nicht: "→ keine Konvergenz nach 60 Schritten",
+    pfadLabel: "Iterationspfad",
+    rechnet: "rechnet …",
+    mathe: "Die Mathematik dahinter",
+    matheHtml: `
+<p>Das <b>Newton-Verfahren</b> sucht eine Nullstelle einer Funktion p, indem es die Funktion im aktuellen Punkt durch ihre Tangente ersetzt und deren Nullstelle als nächsten Punkt nimmt:</p>
+<p class="formel">z<sub>n+1</sub> = z<sub>n</sub> − p(z<sub>n</sub>) / p′(z<sub>n</sub>)</p>
+<p>Ist der Startwert nahe genug an einer einfachen Nullstelle, konvergiert das Verfahren <b>quadratisch</b>: Die Zahl der richtigen Nachkommastellen verdoppelt sich ungefähr mit jedem Schritt. Sieh dir dazu im Erkunden-Modus den Iterationspfad an.</p>
+<h3>Komplexe Zahlen</h3>
+<p>Für Polynome funktioniert die Formel genauso mit komplexen Zahlen z = x + iy. Jeder Punkt der Ebene ist ein möglicher Startwert. Wir färben ihn nach der Nullstelle, zu der er konvergiert. Die Menge der Startwerte, die zur selben Nullstelle führen, heißt <b>Einzugsgebiet</b>.</p>
+<p>Für p(z) = z³ − 1 mit den Nullstellen 1, e<sup>2πi/3</sup>, e<sup>−2πi/3</sup> lautet die Iteration</p>
+<p class="formel">z<sub>n+1</sub> = z<sub>n</sub> − (z<sub>n</sub>³ − 1) / (3z<sub>n</sub>²) = (2z<sub>n</sub>³ + 1) / (3z<sub>n</sub>²)</p>
+<p>Sind r<sub>1</sub>, …, r<sub>d</sub> die Nullstellen, gilt p′/p = Σ 1/(z − r<sub>k</sub>). Damit rechnet das Programm, wenn du Nullstellen verschiebst: z<sub>n+1</sub> = z<sub>n</sub> − 1 / Σ<sub>k</sub> 1/(z<sub>n</sub> − r<sub>k</sub>).</p>
+<h3>Warum ein Fraktal?</h3>
+<p>Die Grenzen der Einzugsgebiete sind <b>Julia-Mengen</b> der Newton-Abbildung. Sie haben eine erstaunliche Eigenschaft: Jeder Randpunkt eines Einzugsgebiets ist zugleich Randpunkt <i>aller</i> anderen Einzugsgebiete (bei drei Farben gibt es also keine Grenze, an der sich nur zwei Farben treffen). Deshalb wiederholt sich das Muster beim Hineinzoomen immer wieder.</p>
+<h3>Wenn Newton versagt</h3>
+<p>Für p(z) = z³ − 2z + 2 gilt: Von 0 aus springt das Verfahren nach 1 und von 1 zurück nach 0. Dieser 2-Zyklus ist sogar anziehend – in einer ganzen Umgebung (schwarz) findet das Verfahren keine Nullstelle. Auch dort, wo p′(z) = 0 ist, bricht die Formel zusammen (waagerechte Tangente).</p>
+<p>Fun Fact: Schon Arthur Cayley stellte 1879 die Frage nach den Einzugsgebieten für z³ − 1 – und nannte sie „schwierig“. Erst Computerbilder in den 1980ern zeigten, warum.</p>`
+  },
+  en: {
+    titel: "Newton fractal",
+    unter: "Newton's method finds roots – but which root it finds depends on the starting point in a fractal way.",
+    hilfeSpiel: "Predict which root Newton's method reaches from the marked starting point ✕. Keys 1–5 choose, 0 = no convergence, Enter = next round.",
+    hilfeFrei: "Click/tap: choose a starting point and see the iteration path. Drag the white roots. Keyboard: 1–5 selects a root, arrow keys move it, +/− zooms.",
+    zoomrein: "Zoom in", zoomraus: "Zoom out", zoomreset: "⟲ View",
+    spiel: "🎯 Predict", frei: "🔍 Explore",
+    levelWahl: "Level", polynomWahl: "Polynomial",
+    freiHilfe: "The colour shows which root a starting point converges to; brighter means faster. Black: no convergence.",
+    level: [
+      { name: "1 · z³ − 1 (fractal faintly visible)", text: "The fractal is faintly visible. Where does the starting point go?" },
+      { name: "2 · z³ − 1 (hidden)", text: "Now without the fractal. Careful: the nearest root does not always win!" },
+      { name: "3 · z⁴ − 1 (hidden)", text: "Four roots: 1, i, −1, −i." },
+      { name: "4 · z³ − 2z + 2 (hidden)", text: "For this polynomial some starting points get stuck in a cycle 0 → 1 → 0. Then “no convergence” is correct." },
+      { name: "5 · Random roots", text: "Every round a new polynomial with random roots." }
+    ],
+    polynome: ["z³ − 1", "z⁴ − 1", "z⁵ − 1", "z³ − 2z + 2", "z³ − z (roots −1, 0, 1)", "4 roots of your own"],
+    nullstelle: (k) => `Root ${k}`, keine: "no convergence",
+    runde: (a, b) => `Round ${a} / ${b}`, punkte: (p, b) => `Points: ${p}` + (b ? ` · best ${b}` : ""),
+    weiter: "Next round ▸", neu: "New game ▸",
+    richtig: (n, p) => `✔ Correct! Converged after ${n} steps. +${p} points`,
+    richtigKeine: (p) => `✔ Correct! This starting point does not converge. +${p} points`,
+    falsch: (n) => `✘ No – the method ends up at root ${n}.`,
+    falschKeine: "✘ No – there is no convergence here (cycle or divergence).",
+    bonus: " (incl. bonus: not the nearest root!)",
+    ende: (p, m) => `Game over: ${p} of ${m} possible points.`,
+    rekord: " 🏆 New record!",
+    schritt: "Step", konvergiert: (k, n) => `→ converges to root ${k} after ${n} steps`, nicht: "→ no convergence after 60 steps",
+    pfadLabel: "Iteration path",
+    rechnet: "computing …",
+    mathe: "The maths behind it",
+    matheHtml: `
+<p><b>Newton's method</b> looks for a root of a function p by replacing the function at the current point by its tangent line and taking the tangent's root as the next point:</p>
+<p class="formel">z<sub>n+1</sub> = z<sub>n</sub> − p(z<sub>n</sub>) / p′(z<sub>n</sub>)</p>
+<p>If the starting point is close enough to a simple root, the method converges <b>quadratically</b>: the number of correct digits roughly doubles with every step. Look at the iteration path in explore mode.</p>
+<h3>Complex numbers</h3>
+<p>For polynomials the formula works just as well with complex numbers z = x + iy. Every point of the plane is a possible starting point. We colour it by the root it converges to. The set of starting points leading to the same root is called its <b>basin of attraction</b>.</p>
+<p>For p(z) = z³ − 1 with roots 1, e<sup>2πi/3</sup>, e<sup>−2πi/3</sup> the iteration reads</p>
+<p class="formel">z<sub>n+1</sub> = z<sub>n</sub> − (z<sub>n</sub>³ − 1) / (3z<sub>n</sub>²) = (2z<sub>n</sub>³ + 1) / (3z<sub>n</sub>²)</p>
+<p>If r<sub>1</sub>, …, r<sub>d</sub> are the roots, then p′/p = Σ 1/(z − r<sub>k</sub>). The program uses this when you move roots: z<sub>n+1</sub> = z<sub>n</sub> − 1 / Σ<sub>k</sub> 1/(z<sub>n</sub> − r<sub>k</sub>).</p>
+<h3>Why a fractal?</h3>
+<p>The boundaries of the basins are <b>Julia sets</b> of the Newton map. They have an astonishing property: every boundary point of one basin is also a boundary point of <i>all</i> other basins (so with three colours there is no border where only two colours meet). That is why the pattern repeats again and again when you zoom in.</p>
+<h3>When Newton fails</h3>
+<p>For p(z) = z³ − 2z + 2: from 0 the method jumps to 1, and from 1 back to 0. This 2-cycle is even attracting – in a whole neighbourhood (black) the method finds no root. Where p′(z) = 0 the formula breaks down as well (horizontal tangent).</p>
+<p>Fun fact: Arthur Cayley already asked about the basins for z³ − 1 in 1879 – and called the question “difficult”. Only computer pictures in the 1980s showed why.</p>`
+  }
+};
+
+/* ---------- Sprache ---------- */
+const PARAM = new URLSearchParams(location.search);
+const sp = PARAM.get("lang");
+const SPRACHE = (sp === "en" || sp === "de") ? sp : ((navigator.language || "de").toLowerCase().startsWith("en") ? "en" : "de");
+const T = TEXTE[SPRACHE];
+document.documentElement.lang = SPRACHE;
+document.title = T.titel;
+const bewegungAus = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- Komplexe Hilfen ---------- */
+// Nullstellen eines Polynoms (Koeffizienten absteigend, monisch) nach Durand–Kerner
+function nullstellenVon(koeff) {
+  const d = koeff.length - 1;
+  let z = []; for (let k = 0; k < d; k++) { const w = 2 * Math.PI * k / d + 0.4; z.push([0.9 * Math.cos(w), 0.9 * Math.sin(w)]); }
+  const auswerten = (re, im) => { let pr = 1, pi = 0; for (let j = 1; j <= d; j++) { const nr = pr * re - pi * im + koeff[j], ni = pr * im + pi * re; pr = nr; pi = ni; } return [pr, pi]; };
+  for (let it = 0; it < 500; it++) {
+    z = z.map(([re, im], i) => {
+      let [nr, ni] = auswerten(re, im);
+      for (let j = 0; j < d; j++) if (j !== i) {
+        const dr = re - z[j][0], di = im - z[j][1], q = dr * dr + di * di;
+        const tr = (nr * dr + ni * di) / q, ti = (ni * dr - nr * di) / q; nr = tr; ni = ti;
+      }
+      return [re - nr, im - ni];
+    });
+  }
+  return z.map(([re, im]) => [Math.abs(re) < 1e-12 ? 0 : re, Math.abs(im) < 1e-12 ? 0 : im]);
+}
+const einheitswurzeln = (n) => Array.from({ length: n }, (_, k) => [Math.cos(2 * Math.PI * k / n), Math.sin(2 * Math.PI * k / n)]);
+const POLYNOME = [
+  () => einheitswurzeln(3), () => einheitswurzeln(4), () => einheitswurzeln(5),
+  () => nullstellenVon([1, 0, -2, 2]), () => [[-1, 0], [0, 0], [1, 0]],
+  () => [[1, 0.3], [-0.6, 0.9], [-0.8, -0.7], [0.4, -1]]
+];
+const FARBEN = [[52, 74, 154], [224, 160, 48], [46, 158, 110], [200, 68, 90], [123, 92, 196], [58, 167, 201]];
+
+/* ---------- Zustand ---------- */
+let wurzeln = POLYNOME[0]();
+let ansicht = { cx: 0, cy: 0, halb: 1.6 };   // halbe Höhe des sichtbaren Ausschnitts
+let modus = "spiel";
+const MAXIT = 60, EPS2 = 1e-6;
+
+function iteriere(re, im) {
+  const n = wurzeln.length;
+  for (let it = 0; it < MAXIT; it++) {
+    let sr = 0, si = 0;
+    for (let k = 0; k < n; k++) {
+      const dr = re - wurzeln[k][0], di = im - wurzeln[k][1], q = dr * dr + di * di;
+      if (q < EPS2) return k * 256 + it;
+      sr += dr / q; si -= di / q;          // 1/(z − r) = conj(z − r)/|z − r|²
+    }
+    const q = sr * sr + si * si;
+    if (q === 0 || !isFinite(q)) return -1;
+    re -= sr / q; im += si / q;            // z − 1/S
+  }
+  return -1;
+}
+function pfadVon(re, im) {
+  const p = [[re, im]]; const n = wurzeln.length;
+  for (let it = 0; it < MAXIT; it++) {
+    for (let k = 0; k < n; k++) { const dr = re - wurzeln[k][0], di = im - wurzeln[k][1]; if (dr * dr + di * di < EPS2) return { p, k, n: it }; }
+    let sr = 0, si = 0;
+    for (let k = 0; k < n; k++) { const dr = re - wurzeln[k][0], di = im - wurzeln[k][1], q = dr * dr + di * di; sr += dr / q; si -= di / q; }
+    const q = sr * sr + si * si; if (q === 0 || !isFinite(q)) break;
+    re -= sr / q; im += si / q; p.push([re, im]);
+    if (Math.abs(re) > 1e6 || Math.abs(im) > 1e6) break;
+  }
+  return { p, k: -1, n: MAXIT };
+}
+
+/* ---------- Zeichnen (progressiv in Blöcken) ---------- */
+const cv = document.getElementById("ebene");
+const ctx = cv.getContext("2d");
+const off = document.createElement("canvas"); const octx = off.getContext("2d");
+let bilddaten = null, B = 0, H = 0, cssB = 0, cssH = 0, dpr = 1;
+let auftrag = 0, fraktalFertig = false;
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+function groesse() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  cssB = cv.clientWidth; cssH = Math.round(cssB * 3 / 4);
+  cv.width = Math.round(cssB * dpr); cv.height = Math.round(cssH * dpr);
+  // Fraktal in höchstens ~500 000 Pixeln rechnen
+  const f = Math.min(dpr, Math.sqrt(500000 / (cssB * cssH)));
+  B = Math.max(1, Math.round(cssB * f)); H = Math.max(1, Math.round(cssH * f));
+  off.width = B; off.height = H; bilddaten = octx.createImageData(B, H);
+  neuRechnen(false);
+}
+const zuKomplex = (px, py, b, h) => {
+  const s = 2 * ansicht.halb / h;
+  return [ansicht.cx + (px - b / 2) * s, ansicht.cy - (py - h / 2) * s];
+};
+const zuPixel = (re, im) => {
+  const s = cssH / (2 * ansicht.halb);
+  return [cssB / 2 + (re - ansicht.cx) * s, cssH / 2 - (im - ansicht.cy) * s];
+};
+
+function neuRechnen(nurGrob) {
+  const meinAuftrag = ++auftrag; fraktalFertig = false;
+  const stufen = nurGrob ? [6] : [6, 1];
+  let stufe = 0, zeile = 0;
+  const d = bilddaten.data;
+  document.getElementById("fortschritt").textContent = T.rechnet;
+  function arbeit() {
+    if (meinAuftrag !== auftrag) return;
+    const s = stufen[stufe], start = performance.now();
+    while (performance.now() - start < 12) {
+      if (zeile >= H) {
+        stufe++; zeile = 0;
+        if (stufe >= stufen.length) { octx.putImageData(bilddaten, 0, 0); fraktalFertig = !nurGrob; document.getElementById("fortschritt").textContent = ""; alles(); return; }
+        break;
+      }
+      const sy = Math.min(stufen[stufe] || s, H - zeile);
+      const st = stufen[stufe];
+      for (let x = 0; x < B; x += st) {
+        const [re, im] = zuKomplex(x + st / 2, zeile + st / 2, B, H);
+        const v = iteriere(re, im);
+        let r = 0, g = 0, b = 0;
+        if (v >= 0) {
+          const k = v >> 8, n = v & 255, c = FARBEN[k % FARBEN.length];
+          const hell = Math.max(0.3, 1 - 0.04 * n), weiss = Math.max(0, 0.3 - 0.06 * n);
+          r = c[0] * hell * (1 - weiss) + 255 * weiss; g = c[1] * hell * (1 - weiss) + 255 * weiss; b = c[2] * hell * (1 - weiss) + 255 * weiss;
+        }
+        const xe = Math.min(B, x + st), ye = Math.min(H, zeile + Math.min(st, sy));
+        for (let yy = zeile; yy < ye; yy++) for (let xx = x; xx < xe; xx++) {
+          const o = 4 * (yy * B + xx); d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
+        }
+      }
+      zeile += st;
+    }
+    octx.putImageData(bilddaten, 0, 0);
+    alles();
+    requestAnimationFrame(arbeit);
+  }
+  requestAnimationFrame(arbeit);
+}
+
+let pfad = null;          // { p, k, n, sichtbar: Anzahl gezeigter Punkte }
+let gewaehlt = -1;        // Nullstelle im Fokus (Tastatur/Ziehen)
+let spielStart = null;    // [re, im]
+let aufdecken = false;
+
+function alles() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const verdeckt = modus === "spiel" && !aufdecken && level > 0;
+  ctx.fillStyle = css("--leer"); ctx.fillRect(0, 0, cssB, cssH);
+  if (!verdeckt) {
+    ctx.globalAlpha = (modus === "spiel" && level === 0 && !aufdecken) ? 0.28 : 1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, cssB, cssH);
+    ctx.globalAlpha = 1;
+  }
+  // Achsen
+  const [ox, oy] = zuPixel(0, 0);
+  ctx.strokeStyle = verdeckt ? css("--rahmen") : "rgba(255,255,255,.35)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(cssB, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, cssH); ctx.stroke();
+  if (verdeckt) {
+    ctx.fillStyle = css("--schwach"); ctx.font = "12px system-ui, sans-serif";
+    const [p1x] = zuPixel(1, 0), [, p1y] = zuPixel(0, 1);
+    ctx.fillText("1", p1x - 3, oy + 14); ctx.fillText("i", ox + 5, p1y + 4);
+    ctx.beginPath(); ctx.moveTo(p1x, oy - 4); ctx.lineTo(p1x, oy + 4); ctx.moveTo(ox - 4, p1y); ctx.lineTo(ox + 4, p1y); ctx.stroke();
+  }
+  // Pfad
+  if (pfad) {
+    const n = Math.min(pfad.sichtbar, pfad.p.length);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#fff"; ctx.beginPath();
+    for (let j = 0; j < n; j++) { const [x, y] = zuPixel(...pfad.p[j]); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = "#111"; ctx.stroke();
+    for (let j = 0; j < n; j++) {
+      const [x, y] = zuPixel(...pfad.p[j]);
+      ctx.beginPath(); ctx.arc(x, y, j ? 3.5 : 5, 0, 2 * Math.PI); ctx.fillStyle = j ? "#fff" : "#111"; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "#111"; ctx.stroke();
+    }
+  }
+  // Startpunkt im Spiel
+  if (modus === "spiel" && spielStart) {
+    const [x, y] = zuPixel(...spielStart);
+    ctx.lineWidth = 5; ctx.strokeStyle = "#fff";
+    ctx.beginPath(); ctx.moveTo(x - 9, y - 9); ctx.lineTo(x + 9, y + 9); ctx.moveTo(x + 9, y - 9); ctx.lineTo(x - 9, y + 9); ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#111"; ctx.stroke();
+  }
+  // Nullstellen
+  ctx.font = "700 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  wurzeln.forEach(([re, im], k) => {
+    const [x, y] = zuPixel(re, im), c = FARBEN[k % FARBEN.length];
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, 2 * Math.PI);
+    ctx.fillStyle = `rgb(${c.join(",")})`; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    if (k === gewaehlt) { ctx.lineWidth = 2; ctx.strokeStyle = "#111"; ctx.beginPath(); ctx.arc(x, y, 15, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.fillStyle = "#fff"; ctx.fillText(String(k + 1), x, y + 0.5);
+  });
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+}
+
+/* ---------- Pfad-Anzeige ---------- */
+function fmt(re, im) {
+  const f = (v) => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(6);
+  return `${f(re)} ${im < 0 ? "−" : "+"} ${f(Math.abs(im))}i`;
+}
+function pfadText() {
+  const el = document.getElementById("pfad");
+  if (!pfad) { el.textContent = ""; return; }
+  const zeilen = pfad.p.slice(0, Math.min(pfad.sichtbar, 16)).map((z, j) => `z${String(j).padStart(2, " ")} = ${fmt(z[0], z[1])}`);
+  if (pfad.sichtbar >= pfad.p.length) zeilen.push(pfad.k >= 0 ? T.konvergiert(pfad.k + 1, pfad.n) : T.nicht);
+  el.textContent = zeilen.join("\n");
+  el.style.whiteSpace = "pre-wrap";
+}
+let animToken = 0;
+function pfadZeigen(re, im, fertigCb) {
+  pfad = pfadVon(re, im); const tok = ++animToken;
+  if (bewegungAus) { pfad.sichtbar = pfad.p.length; pfadText(); alles(); if (fertigCb) fertigCb(); return; }
+  pfad.sichtbar = 1; pfadText(); alles();
+  const schritt = () => {
+    if (tok !== animToken) return;
+    pfad.sichtbar++; pfadText(); alles();
+    if (pfad.sichtbar < pfad.p.length) setTimeout(schritt, pfad.sichtbar < 8 ? 280 : 40);
+    else if (fertigCb) fertigCb();
+  };
+  setTimeout(schritt, 280);
+}
+
+/* ---------- Spielmodus ---------- */
+const RUNDEN = 10;
+let level = 0, runde = 0, punkte = 0, geraten = false, spielVorbei = false;
+const LEVEL_POLY = [0, 0, 1, 3, -1];
+function rekordLesen() { try { return +(localStorage.getItem("spiel-newton-fraktal-rekord-" + level) || 0); } catch (e) { return 0; } }
+function rekordSchreiben(p) { try { localStorage.setItem("spiel-newton-fraktal-rekord-" + level, String(p)); } catch (e) { /* egal */ } }
+
+function zufallsWurzeln() {
+  const n = 3 + Math.floor(Math.random() * 2), w = [];
+  while (w.length < n) {
+    const c = [(Math.random() * 2 - 1) * 1.4, (Math.random() * 2 - 1) * 1.1];
+    if (w.every((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) > 0.6)) w.push(c);
+  }
+  return w;
+}
+function naechste(re, im) {
+  let best = 0, bd = Infinity;
+  wurzeln.forEach(([a, b], k) => { const d = Math.hypot(re - a, im - b); if (d < bd) { bd = d; best = k; } });
+  return best;
+}
+function startwertWaehlen() {
+  // etwa die Hälfte der Runden: „schwierige“ Startwerte (nicht die nächste Nullstelle bzw. Zyklus)
+  const schwer = Math.random() < 0.55;
+  const hb = ansicht.halb * 0.92, bb = hb * 4 / 3;
+  let kandidat = null;
+  for (let i = 0; i < 600; i++) {
+    const re = ansicht.cx + (Math.random() * 2 - 1) * bb, im = ansicht.cy + (Math.random() * 2 - 1) * hb;
+    if (wurzeln.some(([a, b]) => Math.hypot(re - a, im - b) < 0.12)) continue;
+    const v = iteriere(re, im);
+    const istSchwer = v < 0 || (v >> 8) !== naechste(re, im);
+    if (v < 0 && level !== 3) continue;
+    kandidat = [re, im];
+    if (istSchwer === schwer) break;
+  }
+  return kandidat || [0.5, 0.5];
+}
+function rundeStarten() {
+  if (level === 4) { wurzeln = zufallsWurzeln(); neuRechnen(false); }
+  aufdecken = false; geraten = false; pfad = null; animToken++;
+  spielStart = startwertWaehlen();
+  tippsBauen();
+  meldung("", "");
+  document.getElementById("weiter").disabled = true;
+  standZeigen(); pfadText(); alles();
+}
+function spielNeu() {
+  level = +document.getElementById("level").value;
+  runde = 1; punkte = 0; spielVorbei = false;
+  ansicht = { cx: 0, cy: 0, halb: 1.6 };
+  if (LEVEL_POLY[level] >= 0) { wurzeln = POLYNOME[LEVEL_POLY[level]](); neuRechnen(false); }
+  document.getElementById("aufgabe").textContent = T.level[level].text;
+  document.getElementById("weiter").textContent = T.weiter;
+  rundeStarten();
+}
+function tippsBauen() {
+  const box = document.getElementById("tipps"); box.innerHTML = "";
+  wurzeln.forEach((w, k) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "knopf";
+    b.innerHTML = `<span class="punkt" style="background:rgb(${FARBEN[k % FARBEN.length].join(",")})"></span> ${T.nullstelle(k + 1)}`;
+    b.addEventListener("click", () => tippen(k)); box.appendChild(b);
+  });
+  const b = document.createElement("button"); b.type = "button"; b.className = "knopf";
+  b.innerHTML = `<span class="punkt" style="background:#000"></span> ${T.keine}`;
+  b.addEventListener("click", () => tippen(-1)); box.appendChild(b);
+}
+function tippen(k) {
+  if (modus !== "spiel" || geraten || spielVorbei || !spielStart) return;
+  geraten = true;
+  document.querySelectorAll("#tipps button").forEach((b) => { b.disabled = true; });
+  const [re, im] = spielStart;
+  pfadZeigen(re, im, () => {
+    const p = pfad; let txt, art;
+    if (p.k === k) {
+      const bonus = p.k >= 0 && p.k !== naechste(re, im);
+      const pk = k < 0 ? 15 : (bonus ? 15 : 10);
+      punkte += pk; art = "gut";
+      txt = k < 0 ? T.richtigKeine(pk) : T.richtig(p.n, pk) + (bonus ? T.bonus : "");
+    } else { art = "schlecht"; txt = p.k < 0 ? T.falschKeine : T.falsch(p.k + 1); }
+    aufdecken = true;
+    if (runde >= RUNDEN) {
+      spielVorbei = true;
+      let rek = "";
+      if (punkte > rekordLesen()) { rekordSchreiben(punkte); rek = T.rekord; }
+      txt += " " + T.ende(punkte, RUNDEN * 15) + rek;
+      document.getElementById("weiter").textContent = T.neu;
+    }
+    meldung(txt, art); standZeigen(); alles();
+    document.getElementById("weiter").disabled = false;
+  });
+}
+function weiter() {
+  if (spielVorbei) { spielNeu(); return; }
+  if (!geraten) return;
+  runde++; rundeStarten();
+}
+function standZeigen() {
+  document.getElementById("runde").textContent = T.runde(Math.min(runde, RUNDEN), RUNDEN);
+  document.getElementById("punkte").textContent = T.punkte(punkte, rekordLesen());
+}
+function meldung(t, art) { const m = document.getElementById("meldung"); m.textContent = t; m.className = "meldung " + (art || ""); }
+
+/* ---------- Erkunden ---------- */
+function formelZeigen() {
+  const f = (v) => { const a = Math.abs(v) < 0.005 ? 0 : v; return a.toFixed(2).replace("-", "−"); };
+  document.getElementById("formel").textContent = "p(z) = " + wurzeln.map(([a, b]) => {
+    const s = (b < 0 ? "−" : "+") + " " + f(Math.abs(b)) + "i";
+    return `(z − (${f(a)} ${s}))`;
+  }).join("");
+}
+function modusSetzen(m) {
+  modus = m; animToken++;
+  document.getElementById("m-spiel").setAttribute("aria-pressed", String(m === "spiel"));
+  document.getElementById("m-frei").setAttribute("aria-pressed", String(m === "frei"));
+  document.getElementById("spielteil").hidden = m !== "spiel";
+  document.getElementById("freiteil").hidden = m !== "frei";
+  document.getElementById("hilfe").textContent = m === "spiel" ? T.hilfeSpiel : T.hilfeFrei;
+  pfad = null; pfadText(); gewaehlt = -1;
+  if (m === "spiel") spielNeu();
+  else { polynomSetzen(+document.getElementById("polynom").value); }
+}
+function polynomSetzen(i) {
+  wurzeln = POLYNOME[i](); pfad = null; pfadText(); formelZeigen(); neuRechnen(false);
+}
+
+/* ---------- Eingabe ---------- */
+let zieh = null; // { art: "wurzel"|"schwenk", k, x0, y0, cx0, cy0, bewegt }
+function posAus(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+cv.addEventListener("pointerdown", (ev) => {
+  const [x, y] = posAus(ev); cv.setPointerCapture(ev.pointerId);
+  let k = -1;
+  if (modus === "frei") wurzeln.forEach(([a, b], j) => { const [px, py] = zuPixel(a, b); if (Math.hypot(px - x, py - y) < 18) k = j; });
+  zieh = k >= 0 ? { art: "wurzel", k, bewegt: false } : { art: "schwenk", x0: x, y0: y, cx0: ansicht.cx, cy0: ansicht.cy, bewegt: false };
+  if (k >= 0) gewaehlt = k;
+  ev.preventDefault();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!zieh) return;
+  const [x, y] = posAus(ev);
+  if (zieh.art === "wurzel") {
+    const z = zuKomplex(x, y, cssB, cssH); wurzeln[zieh.k] = z; zieh.bewegt = true; pfad = null; pfadText();
+    formelZeigen(); neuRechnen(true);
+  } else if (modus === "frei" && (zieh.bewegt || Math.hypot(x - zieh.x0, y - zieh.y0) > 6)) {
+    zieh.bewegt = true; const s = 2 * ansicht.halb / cssH;
+    ansicht.cx = zieh.cx0 - (x - zieh.x0) * s; ansicht.cy = zieh.cy0 + (y - zieh.y0) * s; neuRechnen(true);
+  }
+});
+cv.addEventListener("pointerup", (ev) => {
+  if (!zieh) return;
+  const [x, y] = posAus(ev);
+  if (zieh.bewegt) neuRechnen(false);
+  else if (modus === "frei" && zieh.art === "schwenk") { const [re, im] = zuKomplex(x, y, cssB, cssH); pfadZeigen(re, im); }
+  else alles();
+  zieh = null;
+});
+cv.addEventListener("pointercancel", () => { if (zieh && zieh.bewegt) neuRechnen(false); zieh = null; });
+cv.addEventListener("wheel", (ev) => {
+  if (modus !== "frei") return;
+  ev.preventDefault(); zoom(ev.deltaY < 0 ? 0.8 : 1.25);
+}, { passive: false });
+function zoom(f) { ansicht.halb = Math.min(4, Math.max(1e-5, ansicht.halb * f)); neuRechnen(false); }
+document.getElementById("zoomrein").addEventListener("click", () => zoom(0.7));
+document.getElementById("zoomraus").addEventListener("click", () => zoom(1 / 0.7));
+document.getElementById("zoomreset").addEventListener("click", () => { ansicht = { cx: 0, cy: 0, halb: 1.6 }; neuRechnen(false); });
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.tagName === "SELECT") return;
+  const k = ev.key;
+  if (modus === "spiel") {
+    if (/^[1-6]$/.test(k) && +k <= wurzeln.length) tippen(+k - 1);
+    else if (k === "0") tippen(-1);
+    else if (k === "Enter" && ev.target === cv) weiter();
+    return;
+  }
+  if (/^[1-6]$/.test(k) && +k <= wurzeln.length) { gewaehlt = +k - 1; alles(); return; }
+  if (k === "+") { zoom(0.7); return; } if (k === "-") { zoom(1 / 0.7); return; }
+  if (ev.target !== cv) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[k];
+  if (d) {
+    ev.preventDefault();
+    const s = ansicht.halb * 0.03;
+    if (gewaehlt >= 0) { wurzeln[gewaehlt] = [wurzeln[gewaehlt][0] + d[0] * s, wurzeln[gewaehlt][1] + d[1] * s]; formelZeigen(); pfad = null; pfadText(); }
+    else { ansicht.cx += d[0] * s * 3; ansicht.cy += d[1] * s * 3; }
+    neuRechnen(false);
+  } else if (k === "Enter" || k === " ") {
+    ev.preventDefault(); pfadZeigen(ansicht.cx, ansicht.cy);
+  }
+});
+
+/* ---------- Initialisierung ---------- */
+document.querySelectorAll("[data-t]").forEach((el) => { const v = T[el.dataset.t]; if (typeof v === "string") el.textContent = v; });
+document.getElementById("m-spiel").textContent = T.spiel;
+document.getElementById("m-frei").textContent = T.frei;
+document.getElementById("zoomrein").setAttribute("aria-label", T.zoomrein);
+document.getElementById("zoomraus").setAttribute("aria-label", T.zoomraus);
+document.getElementById("zoomreset").textContent = T.zoomreset;
+document.getElementById("pfad").setAttribute("aria-label", T.pfadLabel);
+document.getElementById("mathe-text").innerHTML = T.matheHtml;
+cv.setAttribute("aria-label", T.titel);
+const lsel = document.getElementById("level");
+T.level.forEach((l, i) => { const o = document.createElement("option"); o.value = i; o.textContent = l.name; lsel.appendChild(o); });
+const psel = document.getElementById("polynom");
+T.polynome.forEach((l, i) => { const o = document.createElement("option"); o.value = i; o.textContent = l; psel.appendChild(o); });
+lsel.addEventListener("change", spielNeu);
+psel.addEventListener("change", () => polynomSetzen(+psel.value));
+document.getElementById("weiter").addEventListener("click", weiter);
+document.getElementById("m-spiel").addEventListener("click", () => modusSetzen("spiel"));
+document.getElementById("m-frei").addEventListener("click", () => modusSetzen("frei"));
+window.addEventListener("resize", () => { const alt = cssB; if (cv.clientWidth !== alt) groesse(); });
+groesse();
+if (PARAM.get("demo") === "1") {
+  modusSetzen("frei");
+  pfadZeigen(-0.42, 0.31);
+  if (pfad) pfad.sichtbar = pfad.p.length;
+  pfadText();
+} else {
+  modusSetzen("spiel");
+}
+</script>
+</body>
+</html>
